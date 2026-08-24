@@ -2,20 +2,20 @@
 
 Painel de controle web para gerenciar a contagem de shots durante as lives do evento Drink Day. Ele marca os "shots a pagar" e "shots pagos" da galera e atualiza tudo em tempo real na tela usando o Firebase.
 
-Criei esse overlay para rodar direto no OBS, sem precisar ficar anotando os pontos na mão ou usando blocos de notas na stream.
+Criei esse overlay para rodar direto no OBS, focado em agilizar a stream sem precisar anotar pontos na mão.
 
 ## Tecnologias
 * HTML, CSS e JavaScript (puro/vanilla)
 * Firebase Realtime Database
 
-## Como usar na Live
-O projeto é 100% estático, não precisa de servidor Node ou `npm install`.
+## Como usar o seu próprio painel
+O projeto é 100% estático (não precisa de Node ou `npm install`), mas **você precisa conectar o seu próprio Firebase** para que os botões funcionem no seu banco de dados.
 
-1. **Para testar:** Dê um duplo clique no arquivo `index.html` para abrir no navegador.
-2. **No OBS Studio:** Crie uma nova "Fonte de Navegador" (Browser Source), cole o link do GitHub Pages (ou o caminho local do arquivo) e ajuste a resolução para encaixar no layout da live.
+1. Crie um projeto no [Firebase](https://firebase.google.com/) e ative o Realtime Database.
+2. Abra o arquivo `index.html` em um editor de código.
+3. Encontre a variável `firebaseConfig` e substitua pelas chaves do seu projeto.
+4. Salve o arquivo e dê um duplo clique no `index.html` para testar no navegador.
+5. **No OBS Studio:** Crie uma "Fonte de Navegador" (Browser Source) apontando para o seu arquivo/link e ajuste a resolução.
 
-## Configuração e Edição
-Se precisar alterar o banco de dados ou a galera que está participando, basta abrir o `index.html` em qualquer editor de código:
-
-* **Conexão:** As chaves do Firebase estão na variável `firebaseConfig`. É só substituir se for criar um banco novo.
-* **Participantes:** Os nomes (ODoutorr, Dianinhax, Ninja Diferenças) estão no array `galera` dentro da tag `<script>`. Para adicionar ou remover alguém da tela, basta editar essa lista. O banco de dados cria os campos automaticamente assim que os botões são clicados.
+## Personalização
+Para alterar quem está participando, basta procurar a variável `galera` dentro do script no `index.html` e alterar os nomes. O banco de dados vai criar os campos automaticamente quando os botões forem clicados pela primeira vez.
