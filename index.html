@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel - Drink Day</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap');
+        
+        :root {
+            --bg: #121214;
+            --card-bg: #202024;
+            --text: #e1e1e6;
+            --primary: #8257e5;
+            --primary-hover: #9466ff;
+            --danger: #e23c44;
+            --danger-hover: #fc4c55;
+            --success: #04d361;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 2.5rem;
+            color: var(--primary);
+            text-transform: uppercase;
+        }
+
+        .status-badge {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            background-color: #333;
+        }
+
+        .online { color: var(--success); }
+        .offline { color: var(--danger); }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 20px;
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .card h2 {
+            margin-top: 0;
+            text-align: center;
+            border-bottom: 2px solid var(--primary);
+            padding-bottom: 10px;
+        }
+
+        .section {
+            margin-top: 20px;
+            background: #29292e;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .section h3 {
+            margin: 0 0 15px 0;
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.2rem;
+        }
+
+        .value-display {
+            font-weight: 900;
+            color: var(--primary);
+            font-size: 1.5rem;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            justify-content: center;
+        }
+
+        .custom-controls {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+
+        input[type="number"] {
+            width: 70px;
+            padding: 8px;
+            border: 1px solid #444;
+            border-radius: 4px;
+            background: #121214;
+            color: white;
+            font-family: 'Montserrat', sans-serif;
+            text-align: center;
+        }
+
+        button {
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            font-family: 'Montserrat', sans-serif;
+            transition: 0.2s;
+            color: white;
+        }
+
+        .btn-add { background-color: var(--primary); }
+        .btn-add:hover { background-color: var(--primary-hover); }
+        
+        .btn-sub { background-color: var(--danger); }
+        .btn-sub:hover { background-color: var(--danger-hover); }
+
+        .btn-small { padding: 8px 10px; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Painel Drink Day</h1>
+        <div id="connection-status" class="status-badge offline">🔴 OFFLINE</div>
+    </header>
+
+    <div class="grid" id="painel-grid"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, onValue, set, get } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDqLTQy633bIiyfNo1ek-H_L3fw5T6_r74",
+            authDomain: "drinkday-f59ea.firebaseapp.com",
+            databaseURL: "https://drinkday-f59ea-default-rtdb.firebaseio.com",
+            projectId: "drinkday-f59ea",
+            storageBucket: "drinkday-f59ea.firebasestorage.app",
+            messagingSenderId: "339339619222",
+            appId: "1:339339619222:web:f641adc36211d15a594bb7"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const galera = [
+            { id: "ODoutorr", name: "👑 ODoutorr" },
+            { id: "Dianinhax", name: "✨ Dianinhax" },
+            { id: "Ninja_Diferencas", name: "🥷 Ninja Diferenças" }
+        ];
+
+        const conRef = ref(db, ".info/connected");
+        onValue(conRef, (snap) => {
+            const badge = document.getElementById("connection-status");
+            if (snap.val() === true) {
+                badge.textContent = "🟢 ONLINE";
+                badge.className = "status-badge online";
+            } else {
+                badge.textContent = "🔴 OFFLINE";
+                badge.className = "status-badge offline";
+            }
+        });
+
+        const grid = document.getElementById("painel-grid");
+        
+        galera.forEach(p => {
+            grid.innerHTML += `
+                <div class="card" id="card-${p.id}">
+                    <h2>${p.name}</h2>
+                    
+                    <div class="section">
+                        <h3>Shots a Pagar <span id="${p.id}-pagar-val" class="value-display">0</span></h3>
+                        <div class="controls">
+                            <button class="btn-add" onclick="atualizarFirebase('${p.id}', 'pagar', 1)">+1</button>
+                            <button class="btn-sub" onclick="atualizarFirebase('${p.id}', 'pagar', -1)">-1</button>
+                        </div>
+                        <div class="custom-controls">
+                            <input type="number" id="${p.id}-pagar-input" placeholder="Valor">
+                            <button class="btn-add btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagar', 1)">+ N</button>
+                            <button class="btn-sub btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagar', -1)">- N</button>
+                        </div>
+                    </div>
+
+                    <div class="section">
+                        <h3>Shots Pagos <span id="${p.id}-pagos-val" class="value-display">0</span></h3>
+                        <div class="controls">
+                            <button class="btn-add" onclick="atualizarFirebase('${p.id}', 'pagos', 1)">+1</button>
+                            <button class="btn-sub" onclick="atualizarFirebase('${p.id}', 'pagos', -1)">-1</button>
+                        </div>
+                        <div class="custom-controls">
+                            <input type="number" id="${p.id}-pagos-input" placeholder="Valor">
+                            <button class="btn-add btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagos', 1)">+ N</button>
+                            <button class="btn-sub btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagos', -1)">- N</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        const bancoRoot = ref(db, '/');
+        onValue(bancoRoot, (snap) => {
+            const dados = snap.val();
+            if (dados) {
+                galera.forEach(p => {
+                    if (dados[p.id]) {
+                        document.getElementById(`${p.id}-pagos-val`).textContent = dados[p.id].pagos || 0;
+                        document.getElementById(`${p.id}-pagar-val`).textContent = dados[p.id].pagar || 0;
+                    }
+                });
+            }
+        });
+
+        window.atualizarFirebase = async function(user, campo, valorMudar) {
+            const node = ref(db, `${user}/${campo}`);
+            const snap = await get(node);
+            let atual = snap.exists() ? snap.val() : 0;
+            let novoValor = Math.max(0, atual + valorMudar);
+            await set(node, novoValor);
+        };
+
+        window.atualizarFirebaseLote = async function(user, campo, multiplicador) {
+            const input = document.getElementById(`${user}-${campo}-input`);
+            const val = parseInt(input.value);
+            
+            if (isNaN(val) || val <= 0) return;
+
+            const node = ref(db, `${user}/${campo}`);
+            const snap = await get(node);
+            let atual = snap.exists() ? snap.val() : 0;
+            let novoValor = Math.max(0, atual + (val * multiplicador));
+            
+            await set(node, novoValor);
+            input.value = '';
+        };
+    </script>
+</body>
+</html>
