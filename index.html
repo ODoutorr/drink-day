@@ -147,7 +147,9 @@
         <div id="connection-status" class="status-badge offline">🔴 OFFLINE</div>
     </header>
 
-    <div class="grid" id="painel-grid"></div>
+    <div class="grid" id="participants-container">
+        <!-- Cards gerados via JS -->
+    </div>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
@@ -166,94 +168,99 @@
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
 
-        const galera = [
+        // Ayla adicionada à lista
+        const participants = [
             { id: "ODoutorr", name: "👑 ODoutorr" },
             { id: "Dianinhax", name: "✨ Dianinhax" },
-            { id: "Ninja_Diferencas", name: "🥷 Ninja Diferenças" }
+            { id: "Ninja_Diferencas", name: "🥷 Ninja Diferenças" },
+            { id: "Ayla", name: "🌸 Ayla" }
         ];
 
-        const conRef = ref(db, ".info/connected");
-        onValue(conRef, (snap) => {
-            const badge = document.getElementById("connection-status");
+        const connectedRef = ref(db, ".info/connected");
+        onValue(connectedRef, (snap) => {
+            const statusEl = document.getElementById("connection-status");
             if (snap.val() === true) {
-                badge.textContent = "🟢 ONLINE";
-                badge.className = "status-badge online";
+                statusEl.textContent = "🟢 ONLINE";
+                statusEl.className = "status-badge online";
             } else {
-                badge.textContent = "🔴 OFFLINE";
-                badge.className = "status-badge offline";
+                statusEl.textContent = "🔴 OFFLINE";
+                statusEl.className = "status-badge offline";
             }
         });
 
-        const grid = document.getElementById("painel-grid");
-        
-        galera.forEach(p => {
-            grid.innerHTML += `
+        const container = document.getElementById("participants-container");
+        participants.forEach(p => {
+            container.innerHTML += `
                 <div class="card" id="card-${p.id}">
                     <h2>${p.name}</h2>
                     
                     <div class="section">
                         <h3>Shots a Pagar <span id="${p.id}-pagar-val" class="value-display">0</span></h3>
                         <div class="controls">
-                            <button class="btn-add" onclick="atualizarFirebase('${p.id}', 'pagar', 1)">+1</button>
-                            <button class="btn-sub" onclick="atualizarFirebase('${p.id}', 'pagar', -1)">-1</button>
+                            <button class="btn-add" onclick="updateDB('${p.id}', 'pagar', 1)">+1</button>
+                            <button class="btn-sub" onclick="updateDB('${p.id}', 'pagar', -1)">-1</button>
                         </div>
                         <div class="custom-controls">
                             <input type="number" id="${p.id}-pagar-input" placeholder="Valor">
-                            <button class="btn-add btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagar', 1)">+ N</button>
-                            <button class="btn-sub btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagar', -1)">- N</button>
+                            <button class="btn-add btn-small" onclick="updateCustomDB('${p.id}', 'pagar', 1)">+ N</button>
+                            <button class="btn-sub btn-small" onclick="updateCustomDB('${p.id}', 'pagar', -1)">- N</button>
                         </div>
                     </div>
 
                     <div class="section">
                         <h3>Shots Pagos <span id="${p.id}-pagos-val" class="value-display">0</span></h3>
                         <div class="controls">
-                            <button class="btn-add" onclick="atualizarFirebase('${p.id}', 'pagos', 1)">+1</button>
-                            <button class="btn-sub" onclick="atualizarFirebase('${p.id}', 'pagos', -1)">-1</button>
+                            <button class="btn-add" onclick="updateDB('${p.id}', 'pagos', 1)">+1</button>
+                            <button class="btn-sub" onclick="updateDB('${p.id}', 'pagos', -1)">-1</button>
                         </div>
                         <div class="custom-controls">
                             <input type="number" id="${p.id}-pagos-input" placeholder="Valor">
-                            <button class="btn-add btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagos', 1)">+ N</button>
-                            <button class="btn-sub btn-small" onclick="atualizarFirebaseLote('${p.id}', 'pagos', -1)">- N</button>
+                            <button class="btn-add btn-small" onclick="updateCustomDB('${p.id}', 'pagos', 1)">+ N</button>
+                            <button class="btn-sub btn-small" onclick="updateCustomDB('${p.id}', 'pagos', -1)">- N</button>
                         </div>
                     </div>
                 </div>
             `;
         });
 
-        const bancoRoot = ref(db, '/');
-        onValue(bancoRoot, (snap) => {
-            const dados = snap.val();
-            if (dados) {
-                galera.forEach(p => {
-                    if (dados[p.id]) {
-                        document.getElementById(`${p.id}-pagos-val`).textContent = dados[p.id].pagos || 0;
-                        document.getElementById(`${p.id}-pagar-val`).textContent = dados[p.id].pagar || 0;
+        const dbRef = ref(db, '/');
+        onValue(dbRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                participants.forEach(p => {
+                    if (data[p.id]) {
+                        document.getElementById(`${p.id}-pagos-val`).textContent = data[p.id].pagos || 0;
+                        document.getElementById(`${p.id}-pagar-val`).textContent = data[p.id].pagar || 0;
                     }
                 });
             }
         });
 
-        window.atualizarFirebase = async function(user, campo, valorMudar) {
-            const node = ref(db, `${user}/${campo}`);
-            const snap = await get(node);
-            let atual = snap.exists() ? snap.val() : 0;
-            let novoValor = Math.max(0, atual + valorMudar);
-            await set(node, novoValor);
+        window.updateDB = async function(user, field, changeAmount) {
+            const userRef = ref(db, `${user}/${field}`);
+            const snapshot = await get(userRef);
+            let currentVal = snapshot.exists() ? snapshot.val() : 0;
+            let newVal = currentVal + changeAmount;
+            if (newVal < 0) newVal = 0;
+            await set(userRef, newVal);
         };
 
-        window.atualizarFirebaseLote = async function(user, campo, multiplicador) {
-            const input = document.getElementById(`${user}-${campo}-input`);
-            const val = parseInt(input.value);
+        window.updateCustomDB = async function(user, field, multiplier) {
+            const inputEl = document.getElementById(`${user}-${field}-input`);
+            const customValue = parseInt(inputEl.value);
             
-            if (isNaN(val) || val <= 0) return;
+            if (isNaN(customValue) || customValue <= 0) return;
 
-            const node = ref(db, `${user}/${campo}`);
-            const snap = await get(node);
-            let atual = snap.exists() ? snap.val() : 0;
-            let novoValor = Math.max(0, atual + (val * multiplicador));
+            const changeAmount = customValue * multiplier;
             
-            await set(node, novoValor);
-            input.value = '';
+            const userRef = ref(db, `${user}/${field}`);
+            const snapshot = await get(userRef);
+            let currentVal = snapshot.exists() ? snapshot.val() : 0;
+            let newVal = currentVal + changeAmount;
+            if (newVal < 0) newVal = 0;
+            
+            await set(userRef, newVal);
+            inputEl.value = '';
         };
     </script>
 </body>
