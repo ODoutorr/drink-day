@@ -67,6 +67,7 @@
             padding: 20px;
             border-radius: 12px;
             box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            position: relative;
         }
 
         .card h2 {
@@ -138,14 +139,131 @@
         .btn-sub:hover { background-color: var(--danger-hover); }
 
         .btn-small { padding: 8px 10px; font-size: 0.9rem; }
+
+        .btn-reset { background-color: var(--danger); margin-top: 15px; }
+        .btn-reset:hover { background-color: var(--danger-hover); }
+
+        .btn-remove {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: transparent;
+            border: none;
+            color: var(--danger);
+            font-size: 1rem;
+            padding: 4px 8px;
+        }
+
+        .btn-remove:hover { color: var(--danger-hover); }
+
+        .add-participant {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 1100px;
+            justify-content: center;
+        }
+
+        .add-participant input[type="text"] {
+            flex: 1;
+            max-width: 300px;
+            padding: 10px;
+            border: 1px solid #444;
+            border-radius: 4px;
+            background: #202024;
+            color: white;
+            font-family: 'Montserrat', sans-serif;
+        }
+
+        .user-bar {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: var(--text);
+        }
+
+        #login-screen {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            z-index: 1000;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            background: var(--card-bg);
+            border: 1px solid var(--primary);
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 420px;
+            width: 100%;
+        }
+
+        .login-card h2 {
+            color: var(--primary);
+            margin-top: 0;
+        }
+
+        .btn-google {
+            background: #ffffff;
+            color: #121214;
+            font-size: 1rem;
+            padding: 12px 20px;
+            margin-top: 10px;
+        }
+
+        .login-error {
+            color: var(--danger);
+            min-height: 1.2em;
+            font-size: 0.9rem;
+        }
+
+        /* Modo overlay (?view=overlay): só os números, sem controles nem login. */
+        body.overlay-mode .controls,
+        body.overlay-mode .custom-controls,
+        body.overlay-mode .add-participant,
+        body.overlay-mode .btn-reset,
+        body.overlay-mode .btn-remove,
+        body.overlay-mode .user-bar,
+        body.overlay-mode #login-screen {
+            display: none !important;
+        }
     </style>
 </head>
 <body>
 
+    <div id="login-screen">
+        <div class="login-card">
+            <h2>Painel Drink Day</h2>
+            <p>Acesso restrito à equipe. Entre com a sua conta Google autorizada.</p>
+            <button class="btn-google" id="btn-google-login">Entrar com Google</button>
+            <p id="login-error" class="login-error"></p>
+        </div>
+    </div>
+
     <header>
         <h1>Painel Drink Day</h1>
         <div id="connection-status" class="status-badge offline">🔴 OFFLINE</div>
+        <div class="user-bar" id="user-bar">
+            <span id="user-email"></span>
+            <button class="btn-sub btn-small" id="btn-logout">Sair</button>
+        </div>
+        <button class="btn-reset btn-small" onclick="resetAll()">Zerar tudo</button>
     </header>
+
+    <div class="add-participant">
+        <input type="text" id="new-participant-name" placeholder="Nome do participante" maxlength="30">
+        <button class="btn-add" onclick="addParticipant()">+ Adicionar</button>
+    </div>
 
     <div class="grid" id="participants-container">
         <!-- Cards gerados via JS -->
@@ -153,7 +271,17 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getDatabase, ref, onValue, set, get } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+        import { getDatabase, ref, onValue, set, runTransaction, remove, update } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+
+        // E-mails com acesso ao painel de controle. Edite esta lista para
+        // liberar ou remover alguém (Dout, editor e moderador). Mantenha
+        // igual à lista nas regras do banco (database.rules.json).
+        const ALLOWED_EMAILS = [
+            "odoutorr17@gmail.com", // Dout — confirme se é a conta Google usada no login
+            "walysonmoreira9@gmail.com", // e-mail do editor
+            "moderador@exemplo.com" // TODO: e-mail do moderador
+        ];
 
         const firebaseConfig = {
             apiKey: "AIzaSyDqLTQy633bIiyfNo1ek-H_L3fw5T6_r74",
@@ -167,14 +295,97 @@
 
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
 
-        // Ayla adicionada à lista
-        const participants = [
+        // Modo overlay (?view=overlay): mostra só os números, sem botões
+        // e sem exigir login — use como fonte de navegador no OBS.
+        const isOverlay = new URLSearchParams(window.location.search).get("view") === "overlay";
+        if (isOverlay) document.body.classList.add("overlay-mode");
+
+        const DEFAULT_PARTICIPANTS = [
             { id: "ODoutorr", name: "👑 ODoutorr" },
             { id: "Dianinhax", name: "✨ Dianinhax" },
             { id: "Ninja_Diferencas", name: "🥷 Ninja Diferenças" },
             { id: "Ayla", name: "🌸 Ayla" }
         ];
+
+        let participants = [...DEFAULT_PARTICIPANTS];
+        let dbData = {};
+
+        const container = document.getElementById("participants-container");
+        const loginScreen = document.getElementById("login-screen");
+        const loginError = document.getElementById("login-error");
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>'"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c]));
+        }
+
+        function slugify(name) {
+            return name.trim().replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_]/g, "");
+        }
+
+        function renderCards() {
+            container.innerHTML = "";
+            participants.forEach(p => {
+                const div = document.createElement("div");
+                div.className = "card";
+                div.id = `card-${p.id}`;
+                div.innerHTML = `
+                    <h2>${escapeHtml(p.name)}</h2>
+                    ${!isOverlay ? `<button class="btn-remove" onclick="removeParticipant('${p.id}')" title="Remover participante">✕</button>` : ""}
+                    <div class="section">
+                        <h3>Shots a Pagar <span id="${p.id}-pagar-val" class="value-display">0</span></h3>
+                        <div class="controls">
+                            <button class="btn-add" onclick="updateDB('${p.id}', 'pagar', 1)">+1</button>
+                            <button class="btn-sub" onclick="updateDB('${p.id}', 'pagar', -1)">-1</button>
+                        </div>
+                        <div class="custom-controls">
+                            <input type="number" id="${p.id}-pagar-input" placeholder="Valor">
+                            <button class="btn-add btn-small" onclick="updateCustomDB('${p.id}', 'pagar', 1)">+ N</button>
+                            <button class="btn-sub btn-small" onclick="updateCustomDB('${p.id}', 'pagar', -1)">- N</button>
+                        </div>
+                    </div>
+                    <div class="section">
+                        <h3>Shots Pagos <span id="${p.id}-pagos-val" class="value-display">0</span></h3>
+                        <div class="controls">
+                            <button class="btn-add" onclick="updateDB('${p.id}', 'pagos', 1)">+1</button>
+                            <button class="btn-sub" onclick="updateDB('${p.id}', 'pagos', -1)">-1</button>
+                        </div>
+                        <div class="custom-controls">
+                            <input type="number" id="${p.id}-pagos-input" placeholder="Valor">
+                            <button class="btn-add btn-small" onclick="updateCustomDB('${p.id}', 'pagos', 1)">+ N</button>
+                            <button class="btn-sub btn-small" onclick="updateCustomDB('${p.id}', 'pagos', -1)">- N</button>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+            updateValues();
+        }
+
+        function updateValues() {
+            participants.forEach(p => {
+                const pagosEl = document.getElementById(`${p.id}-pagos-val`);
+                const pagarEl = document.getElementById(`${p.id}-pagar-val`);
+                if (pagosEl) pagosEl.textContent = (dbData[p.id] && dbData[p.id].pagos) || 0;
+                if (pagarEl) pagarEl.textContent = (dbData[p.id] && dbData[p.id].pagar) || 0;
+            });
+        }
+
+        renderCards();
+
+        // Lista de participantes salva no banco; sem ela, usa a lista padrão.
+        onValue(ref(db, "participants"), (snap) => {
+            if (snap.exists()) {
+                const val = snap.val();
+                const list = Array.isArray(val) ? val : Object.values(val);
+                if (list.length > 0) {
+                    participants = list;
+                    renderCards();
+                }
+            }
+        });
 
         const connectedRef = ref(db, ".info/connected");
         onValue(connectedRef, (snap) => {
@@ -188,80 +399,79 @@
             }
         });
 
-        const container = document.getElementById("participants-container");
-        participants.forEach(p => {
-            container.innerHTML += `
-                <div class="card" id="card-${p.id}">
-                    <h2>${p.name}</h2>
-                    
-                    <div class="section">
-                        <h3>Shots a Pagar <span id="${p.id}-pagar-val" class="value-display">0</span></h3>
-                        <div class="controls">
-                            <button class="btn-add" onclick="updateDB('${p.id}', 'pagar', 1)">+1</button>
-                            <button class="btn-sub" onclick="updateDB('${p.id}', 'pagar', -1)">-1</button>
-                        </div>
-                        <div class="custom-controls">
-                            <input type="number" id="${p.id}-pagar-input" placeholder="Valor">
-                            <button class="btn-add btn-small" onclick="updateCustomDB('${p.id}', 'pagar', 1)">+ N</button>
-                            <button class="btn-sub btn-small" onclick="updateCustomDB('${p.id}', 'pagar', -1)">- N</button>
-                        </div>
-                    </div>
-
-                    <div class="section">
-                        <h3>Shots Pagos <span id="${p.id}-pagos-val" class="value-display">0</span></h3>
-                        <div class="controls">
-                            <button class="btn-add" onclick="updateDB('${p.id}', 'pagos', 1)">+1</button>
-                            <button class="btn-sub" onclick="updateDB('${p.id}', 'pagos', -1)">-1</button>
-                        </div>
-                        <div class="custom-controls">
-                            <input type="number" id="${p.id}-pagos-input" placeholder="Valor">
-                            <button class="btn-add btn-small" onclick="updateCustomDB('${p.id}', 'pagos', 1)">+ N</button>
-                            <button class="btn-sub btn-small" onclick="updateCustomDB('${p.id}', 'pagos', -1)">- N</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-        });
-
         const dbRef = ref(db, '/');
         onValue(dbRef, (snapshot) => {
-            const data = snapshot.val();
-            if (data) {
-                participants.forEach(p => {
-                    if (data[p.id]) {
-                        document.getElementById(`${p.id}-pagos-val`).textContent = data[p.id].pagos || 0;
-                        document.getElementById(`${p.id}-pagar-val`).textContent = data[p.id].pagar || 0;
-                    }
-                });
-            }
+            dbData = snapshot.val() || {};
+            updateValues();
         });
 
-        window.updateDB = async function(user, field, changeAmount) {
-            const userRef = ref(db, `${user}/${field}`);
-            const snapshot = await get(userRef);
-            let currentVal = snapshot.exists() ? snapshot.val() : 0;
-            let newVal = currentVal + changeAmount;
-            if (newVal < 0) newVal = 0;
-            await set(userRef, newVal);
+        // Transação: dois cliques ao mesmo tempo não perdem contagem.
+        window.updateDB = function(user, field, changeAmount) {
+            runTransaction(ref(db, `${user}/${field}`), (current) => Math.max(0, (current || 0) + changeAmount));
         };
 
-        window.updateCustomDB = async function(user, field, multiplier) {
+        window.updateCustomDB = function(user, field, multiplier) {
             const inputEl = document.getElementById(`${user}-${field}-input`);
             const customValue = parseInt(inputEl.value);
-            
+
             if (isNaN(customValue) || customValue <= 0) return;
 
-            const changeAmount = customValue * multiplier;
-            
-            const userRef = ref(db, `${user}/${field}`);
-            const snapshot = await get(userRef);
-            let currentVal = snapshot.exists() ? snapshot.val() : 0;
-            let newVal = currentVal + changeAmount;
-            if (newVal < 0) newVal = 0;
-            
-            await set(userRef, newVal);
+            runTransaction(ref(db, `${user}/${field}`), (current) => Math.max(0, (current || 0) + customValue * multiplier));
             inputEl.value = '';
         };
+
+        window.resetAll = function() {
+            if (!confirm("Zerar os shots a pagar e pagos de todos os participantes?")) return;
+            const updates = {};
+            participants.forEach(p => {
+                updates[`${p.id}/pagar`] = 0;
+                updates[`${p.id}/pagos`] = 0;
+            });
+            update(ref(db), updates);
+        };
+
+        window.addParticipant = function() {
+            const input = document.getElementById("new-participant-name");
+            const name = input.value.trim();
+            if (!name) return alert("Digite o nome do participante.");
+            const id = slugify(name);
+            if (!id) return alert("Nome inválido. Use letras e números.");
+            if (participants.some(p => p.id === id)) return alert("Já existe um participante com esse nome.");
+            set(ref(db, "participants"), [...participants, { id, name }]).then(() => { input.value = ""; });
+        };
+
+        window.removeParticipant = function(id) {
+            const p = participants.find(x => x.id === id);
+            if (!p) return;
+            if (!confirm(`Remover ${p.name} do painel? Os contadores dele também serão apagados.`)) return;
+            set(ref(db, "participants"), participants.filter(x => x.id !== id));
+            remove(ref(db, id));
+        };
+
+        // Login com Google — só quem está em ALLOWED_EMAILS controla o painel.
+        // No modo overlay não há login: a leitura é pública (ver database.rules.json).
+        if (!isOverlay) {
+            document.getElementById("btn-google-login").addEventListener("click", () => {
+                signInWithPopup(auth, provider).catch((err) => {
+                    loginError.textContent = "Não foi possível entrar: " + err.message;
+                });
+            });
+            document.getElementById("btn-logout").addEventListener("click", () => signOut(auth));
+            onAuthStateChanged(auth, (user) => {
+                if (user && ALLOWED_EMAILS.includes(user.email)) {
+                    loginScreen.style.display = "none";
+                    document.getElementById("user-bar").style.display = "flex";
+                    document.getElementById("user-email").textContent = user.email;
+                } else {
+                    if (user) {
+                        loginError.textContent = `Acesso não autorizado para ${user.email}. Use uma conta da equipe.`;
+                        signOut(auth);
+                    }
+                    loginScreen.style.display = "flex";
+                    document.getElementById("user-bar").style.display = "none";
+                }
+            });
+        }
     </script>
 </body>
 </html>
