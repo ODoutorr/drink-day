@@ -22,10 +22,10 @@ O painel de controle é restrito à equipe. Só entra quem estiver na lista de e
 2. Cole o conteúdo do arquivo `database.rules.json` deste repositório e clique em **Publicar**.
 3. A leitura fica pública (para o overlay do OBS funcionar sem login) e a escrita só é permitida para os e-mails da lista.
 
-**3. Liberar alguém (Dout, editor ou moderador):**
+**3. Liberar alguém (editor ou moderador):**
 * Adicione o e-mail na constante `ALLOWED_EMAILS` no topo do `index.html`.
 * Adicione o mesmo e-mail nas regras em `database.rules.json` (nos dois lugares onde a lista aparece) e publique as regras novamente.
-* Por enquanto a lista traz o e-mail de trabalho do Dout e dois marcadores (`editor@exemplo.com` e `moderador@exemplo.com`) — troque os marcadores pelos e-mails reais.
+* Por enquanto a lista traz o e-mail de trabalho principal e dois marcadores (`editor@exemplo.com` e `moderador@exemplo.com`) — troque os marcadores pelos e-mails reais.
 
 ## Como usar o seu próprio painel
 O projeto é 100% estático (não precisa de Node ou `npm install`), mas **você precisa conectar o seu próprio Firebase** para que os botões funcionem no seu banco de dados.
